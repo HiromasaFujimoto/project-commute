@@ -1,40 +1,42 @@
 import Layout from "../components/Layout";
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useMemo, use } from "react";
 import {
   getCalendarMatrix,
-  getHolidayName,
   isHoliday,
 } from "../utils/calendar";
 import IconButton from "@mui/material/IconButton";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import Button from "@mui/material/Button"; // 追加
-
+import axios from "axios";
 const CommuteCost = () => {
+
   // 現在の表示月（形式: YYYY-MM）
-  const [year, setYear] = useState(2025);
-  const [month, setMonth] = useState(5);
+  const today = new Date();
+  const [year, setYear] = useState(today.getFullYear());
+  const [month, setMonth] = useState(today.getMonth() + 1);
   const matrix = getCalendarMatrix(year, month);
 
   const [fare, setFare] = useState(0); // 片道料金の状態を追加
-  const [editingFare, setEditingFare] = useState(false); // 編集モード
-  const [inputFare, setInputFare] = useState(fare); // 入力用
-  const [showConfirm, setShowConfirm] = useState(false); // 確認ポップアップ表示
+
   const [showResult, setShowResult] = useState(false);
   const [resultText, setResultText] = useState("");
 
-  const [selectedDaysA, setSelectedDaysA] = useState<number[]>([]);
-  const [selectedDaysB, setSelectedDaysB] = useState<number[]>([]);
+  const [workDates1, setWorkDates1] = useState<string[]>([]); // 出勤日（movement_type = 1）
+  const [workDates4, setWorkDates4] = useState<string[]>([]); // 退勤日（movement_type = 4）
+  const dateObjs1 = workDates1.map((d) => new Date(d));
+  const dateObjs4 = workDates4.map((d) => new Date(d));
 
-  const totalWorkDays = selectedDaysA.length + selectedDaysB.length;
-  const total = fare * totalWorkDays;
+  const days1 = dateObjs1.map((d) => d.getDate());
+  const days4 = dateObjs4.map((d) => d.getDate());
+
+  const [expanded, setExpanded] = useState(true);
+  const expandedState = { expanded, setExpanded };
+
+  const [total, setTotal] = useState(0); // 合計金額の状態を追加
 
   const dateObj = new Date(2025, 4, 5);
   const dateObj2 = new Date(2025, 4, 8);
-  console.log(dateObj); // 祝日名を取得
-  console.log(dateObj2); // 祝日名を取得
-  console.log(isHoliday(dateObj));
-  console.log(isHoliday(dateObj2));
 
   const goToPreviousMonth = () => {
     if (month === 1) {
@@ -44,7 +46,7 @@ const CommuteCost = () => {
       setMonth((prev) => prev - 1);
     }
   };
-
+  //翌月のカレンダーを表示
   const goToNextMonth = () => {
     if (month === 12) {
       setYear((prev) => prev + 1);
@@ -54,136 +56,105 @@ const CommuteCost = () => {
     }
   };
 
-  // 表に表示する
+  useEffect(() => {
+    axios
+      .get("http://localhost:8080/commute-cost/list", {
+        params: {
+          userid: "abc@gmail.com",
+          year,
+          month,
+        },
+      })
+      .then((res) => {
+        const dates1: string[] = [];
+        const dates4: string[] = [];
+
+        res.data.forEach(
+          (item: { work_date: string; movement_data: string }) => {
+            try {
+              const parsedList = JSON.parse(item.movement_data); // ← ここは「配列」
+
+              parsedList.forEach((entry: any) => {
+                if (entry.movement_type === 1) {
+                  console.log("出勤日（1）:", item.work_date);
+
+                  dates1.push(item.work_date);
+                }
+                if (entry.movement_type === 4) {
+                  console.log("退勤日（4）:", item.work_date);
+                  dates4.push(item.work_date);
+                }
+              });
+            } catch (e) {
+              console.error("JSON parse失敗:", e);
+            }
+          }
+        );
+        setWorkDates1(dates1);
+        setWorkDates4(dates4);
+
+        console.log("出勤日リスト（1）:", dates1);
+        console.log("退勤日リスト（4）:", dates4);
+      })
+      .catch((err) => {
+        console.error("API失敗", err);
+      });
+  }, [year, month]);
+
+  useEffect(() => {
+    const totalWorkDays = days1.length + days4.length;
+    if (totalWorkDays === 0) {
+      setTotal(0);
+    } else {
+      setTotal(fare * totalWorkDays);
+    }
+  }, [fare, days1.length, days4.length]);
+
   return (
     <Layout title="通勤費簡略化ツール">
       <div className="calendar-header">
         <IconButton onClick={goToPreviousMonth} size="large">
           <ChevronLeftIcon />
         </IconButton>
-        <span>
+        <span
+          style={{ fontWeight: "bold", fontSize: "1.3rem", marginTop: "8px" }}
+        >
           {year}年{month}月
         </span>
         <IconButton onClick={goToNextMonth} size="large">
           <ChevronRightIcon />
         </IconButton>
       </div>
+
       <div>
-        <div className="fare-input">
+        <div className="fare-input" style={{ height: "10px" }}>
           <label>
             片道料金：
-            {editingFare ? (
-              <>
-                <input
-                  type="number"
-                  value={inputFare}
-                  onChange={(e) => setInputFare(Number(e.target.value))}
-                  style={{ width: "80px", marginLeft: "8px" }}
-                />
-                円
-                <Button
-                  variant="contained"
-                  color="primary"
-                  style={{ marginLeft: "8px" }}
-                  onClick={() => setShowConfirm(true)}
-                >
-                  保存
-                </Button>
-                {showConfirm && (
-                  <div
-                    style={{
-                      position: "fixed",
-                      top: 0,
-                      left: 0,
-                      width: "100vw",
-                      height: "100vh",
-                      background: "rgba(0,0,0,0.3)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      zIndex: 1000,
-                    }}
-                  >
-                    <div
-                      style={{
-                        background: "white",
-                        padding: "32px",
-                        borderRadius: "8px",
-                        boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
-                        minWidth: "300px",
-                        textAlign: "center",
-                      }}
-                    >
-                      <div style={{ marginBottom: "24px" }}>
-                        以下の金額を登録しますがよろしかったですか？
-                        <br />
-                        <span style={{ fontWeight: "bold", fontSize: "1.2em" }}>
-                          {inputFare} 円
-                        </span>
-                      </div>
-                      <Button
-                        variant="contained"
-                        color="primary"
-                        style={{ marginRight: "16px" }}
-                        onClick={() => {
-                          setFare(inputFare);
-                          setEditingFare(false);
-                          setShowConfirm(false);
-                        }}
-                      >
-                        はい
-                      </Button>
-                      <Button
-                        variant="outlined"
-                        color="primary"
-                        onClick={() => setShowConfirm(false)}
-                      >
-                        いいえ
-                      </Button>
-                    </div>
-                  </div>
-                )}
-                <Button
-                  variant="outlined"
-                  color="primary"
-                  style={{ marginLeft: "4px" }}
-                  onClick={() => {
-                    setInputFare(fare);
-                    setEditingFare(false);
-                  }}
-                >
-                  キャンセル
-                </Button>
-              </>
-            ) : (
-              <>
-                <input
-                  type="text"
-                  value={fare}
-                  readOnly
-                  style={{ width: "80px", marginLeft: "8px" }}
-                />
-                円
-                <Button
-                  variant="contained"
-                  color="primary"
-                  style={{ marginLeft: "8px" }}
-                  onClick={() => setEditingFare(true)}
-                >
-                  編集
-                </Button>
-              </>
-            )}
+            <input
+              type="text"
+              value={fare}
+              onChange={(e) => {
+                if (isNaN(Number(e.target.value))) {
+                  alert("数値を入力してください");
+                  setFare(0);
+                  return;
+                }
+                setFare(Number(e.target.value));
+              }}
+              style={{ width: "80px", marginLeft: "8px" }}
+            />
+            円
           </label>
         </div>
-        <div className="fare-input">
+        <div className="fare-input" style={{ height: "10px" }}>
           <label>
             合計料金：
             <input
-              type="text"
+              type="number"
               value={total}
               readOnly
-              style={{ width: "120px", marginLeft: "8px" }}
+              className="total-fare-input"
+              style={{ width: "80px", marginLeft: "8px" }}
             />
             円
           </label>
@@ -191,18 +162,18 @@ const CommuteCost = () => {
       </div>
       <div className="calendar-wrapper">
         <CalendarSection
-          title="出勤＜自宅→オフィス＞"
+          title="出勤"
           year={year}
           month={month}
-          selectedDays={selectedDaysA}
-          setSelectedDays={setSelectedDaysA}
+          workDates={workDates1} // 出勤日（movement_type = 1）
+          setWorkDates={setWorkDates1} // 出勤日（movement_type = 1）を更新するための関数
         />
         <CalendarSection
-          title="退勤＜オフィス→自宅＞"
+          title="退勤"
           year={year}
           month={month}
-          selectedDays={selectedDaysB}
-          setSelectedDays={setSelectedDaysB}
+          workDates={workDates4} // 出勤日（movement_type = 4）
+          setWorkDates={setWorkDates4} // 出勤日（movement_type = 4）を更新するための関数
         />
       </div>
       <div
@@ -215,16 +186,16 @@ const CommuteCost = () => {
       >
         <Button
           variant="contained"
-          color="success"
+          color="primary"
           style={{ padding: "12px 32px", fontSize: "1.1rem" }}
           onClick={() => {
             // 片道・往復の計算
-            const setA = new Set(selectedDaysA);
-            const setB = new Set(selectedDaysB);
+            const setA = new Set(days1);
+            const setB = new Set(days4);
 
-            const allDays = Array.from(
-              new Set([...selectedDaysA, ...selectedDaysB])
-            ).sort((a, b) => a - b);
+            const allDays = Array.from(new Set([...days1, ...days4])).sort(
+              (a, b) => a - b
+            );
 
             const oneWayDays: number[] = [];
             const roundTripDays: number[] = [];
@@ -236,17 +207,25 @@ const CommuteCost = () => {
                 oneWayDays.push(day);
               }
             });
-
-            const result =
-              `片道:${oneWayDays.length}日分\n出勤日:${
-                oneWayDays.join(",") || "-"
-              }\n\n` +
-              `往復:${roundTripDays.length}日分\n出勤日:${
+            if (oneWayDays.length === 0) {
+              const result = `往復:${roundTripDays.length}日分\n出勤日:${
                 roundTripDays.join(",") || "-"
               }`;
 
-            setResultText(result);
-            setShowResult(true);
+              setResultText(result);
+              setShowResult(true);
+            } else {
+              const result =
+                `片道:${oneWayDays.length}日分\n出勤日:${
+                  oneWayDays.join(",") || "-"
+                }\n\n` +
+                `往復:${roundTripDays.length}日分\n出勤日:${
+                  roundTripDays.join(",") || "-"
+                }`;
+
+              setResultText(result);
+              setShowResult(true);
+            }
           }}
         >
           登録・出力
@@ -260,7 +239,7 @@ const CommuteCost = () => {
             left: 0,
             width: "100vw",
             height: "100vh",
-            background: "rgba(0,0,0,0.3)",
+            background: "rgba(0, 0, 0, 0.3)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -272,7 +251,7 @@ const CommuteCost = () => {
               background: "white",
               padding: "32px",
               borderRadius: "8px",
-              boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
+              boxShadow: "0 2px 8px rgba(0, 0, 0, 0.2)",
               minWidth: "350px",
               textAlign: "left",
               position: "relative",
@@ -291,11 +270,11 @@ const CommuteCost = () => {
             >
               {(() => {
                 // 片道・往復テキストのみ
-                const setA = new Set(selectedDaysA);
-                const setB = new Set(selectedDaysB);
-                const allDays = Array.from(
-                  new Set([...selectedDaysA, ...selectedDaysB])
-                ).sort((a, b) => a - b);
+                const setA = new Set(days1);
+                const setB = new Set(days4);
+                const allDays = Array.from(new Set([...days1, ...days4])).sort(
+                  (a, b) => a - b
+                );
                 const oneWayDays: number[] = [];
                 const roundTripDays: number[] = [];
                 allDays.forEach((day) => {
@@ -315,9 +294,10 @@ const CommuteCost = () => {
                 );
               })()}
             </div>
+
             <Button
               variant="contained"
-              color="secondary"
+              color="primary"
               style={{
                 height: "36px",
                 padding: "0 16px",
@@ -326,11 +306,11 @@ const CommuteCost = () => {
               }}
               onClick={() => {
                 // 片道・往復テキストのみコピー
-                const setA = new Set(selectedDaysA);
-                const setB = new Set(selectedDaysB);
-                const allDays = Array.from(
-                  new Set([...selectedDaysA, ...selectedDaysB])
-                ).sort((a, b) => a - b);
+                const setA = new Set(days1);
+                const setB = new Set(days4);
+                const allDays = Array.from(new Set([...days1, ...days4])).sort(
+                  (a, b) => a - b
+                );
                 const oneWayDays: number[] = [];
                 const roundTripDays: number[] = [];
                 allDays.forEach((day) => {
@@ -340,15 +320,23 @@ const CommuteCost = () => {
                     oneWayDays.push(day);
                   }
                 });
-                const text =
-                  `片道:${oneWayDays.length}日分\n出勤日:${
-                    oneWayDays.join(",") || "-"
-                  }\n\n` +
-                  `往復:${roundTripDays.length}日分\n出勤日:${
+                if (oneWayDays.length === 0) {
+                  const text = `往復:${roundTripDays.length}日分\n出勤日:${
                     roundTripDays.join(",") || "-"
                   }`;
-                navigator.clipboard.writeText(text);
-                alert("コピーしました");
+                  navigator.clipboard.writeText(text);
+                  alert("コピーしました");
+                } else {
+                  const text =
+                    `片道:${oneWayDays.length}日分\n出勤日:${
+                      oneWayDays.join(",") || "-"
+                    }\n\n` +
+                    `往復:${roundTripDays.length}日分\n出勤日:${
+                      roundTripDays.join(",") || "-"
+                    }`;
+                  navigator.clipboard.writeText(text);
+                  alert("コピーしました");
+                }
               }}
             >
               片道・往復をコピー
@@ -365,7 +353,7 @@ const CommuteCost = () => {
             </div>
             <Button
               variant="contained"
-              color="info"
+              color="primary"
               style={{
                 height: "36px",
                 padding: "0 16px",
@@ -401,27 +389,30 @@ const CommuteCost = () => {
               >
                 戻る
               </Button>
-              <Button
-                variant="contained"
-                color="warning"
-                style={{
-                  height: "40px",
-                  padding: "0 16px",
-                  fontSize: "1rem",
-                  textDecoration: "none",
-                }}
+              <a
                 href="https://expense.moneyforward.com/expense_reports"
                 target="_blank"
                 rel="noopener noreferrer"
-                // MUI Buttonの大文字化を解除
-                sx={{ textTransform: "none" }}
+                style={{
+                  display: "inline-block",
+                  height: "40px",
+                  lineHeight: "40px",
+                  padding: "0 16px",
+                  fontSize: "1rem",
+                  color: "#1976d2",
+                  textDecoration: "underline",
+                  cursor: "pointer",
+                  background: "none",
+                  border: "none",
+                }}
               >
-                MoneyForward勤怠へ
-              </Button>
+                MoneyForward
+              </a>
             </div>
           </div>
         </div>
       )}
+   
     </Layout>
   );
 };
@@ -429,21 +420,26 @@ const CalendarSection = ({
   title,
   year,
   month,
-  selectedDays,
-  setSelectedDays,
+  workDates, // 出勤日（movement_type = 1）
+  setWorkDates, // 出勤日（movement_type = 1）を更新するための関数
 }: {
   title: string;
   year: number;
   month: number;
-  selectedDays: number[];
-  setSelectedDays: React.Dispatch<React.SetStateAction<number[]>>;
+  workDates: string[]; // 出勤日（movement_type = 1）
+  setWorkDates: React.Dispatch<React.SetStateAction<string[]>>; // 出勤日（movement_type = 1）を更新するための関数
 }) => {
   const matrix = getCalendarMatrix(year, month);
 
   const handleClick = (date: number | null) => {
     if (!date) return;
-    setSelectedDays((prev) =>
-      prev.includes(date) ? prev.filter((d) => d !== date) : [...prev, date]
+    const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(
+      date
+    ).padStart(2, "0")}`;
+    setWorkDates((prev) =>
+      prev.includes(dateStr)
+        ? prev.filter((d) => d !== dateStr)
+        : [...prev, dateStr]
     );
   };
 
@@ -462,16 +458,23 @@ const CalendarSection = ({
           {matrix.map((week, i) => (
             <tr key={i}>
               {week.map((date, j) => {
+                if (!date) return <td key={j}></td>;
+
+                const dateStr = `${year}-${String(month).padStart(
+                  2,
+                  "0"
+                )}-${String(date).padStart(2, "0")}`;
+                const isWork = workDates.includes(dateStr);
+                // 背景色の設定
+                let bgColor = "";
                 const isSunday = j === 0;
                 const isSaturday = j === 6;
-                // 祝日判定
+
                 let isHolidayCell = false;
                 if (date) {
                   const dateObj = new Date(year, month - 1, date);
                   isHolidayCell = isHoliday(dateObj);
                 }
-                const isSelected = date ? selectedDays.includes(date) : false;
-
                 return (
                   <td
                     key={j}
@@ -479,17 +482,16 @@ const CalendarSection = ({
                       (isSunday ? "sunday " : "") +
                       (isSaturday ? "saturday " : "") +
                       (isHolidayCell ? "holiday " : "") +
-                      (isSelected ? "selected" : "")
+                      (isWork ? "selected" : "")
                     }
                     style={{
-                      cursor: date ? "pointer" : "default",
-                      // backgroundColor: isHolidayCell
-                      //   ? "#ffebee" // 祝日なら薄い赤
-                      //   : undefined,
+                      backgroundColor: bgColor,
+                      cursor: "pointer",
+                      textAlign: "center",
                     }}
                     onClick={() => handleClick(date)}
                   >
-                    {date ?? ""}
+                    {date}
                   </td>
                 );
               })}

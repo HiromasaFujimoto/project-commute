@@ -16,7 +16,7 @@ const Layout: React.FC<LayoutProps> = ({ children, title}) => {
     const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
     const open = Boolean(anchorEl);
     return (
-        <Box sx={{ background: "#fafafa" }}>
+        <Box sx={{ background: "#fafafa", minHeight: "100vh" }}>
             <div style={{ display: "flex" }}>
                 <IconButton onClick={() => setExpanded(!expanded)}
                 sx={{
@@ -33,9 +33,10 @@ const Layout: React.FC<LayoutProps> = ({ children, title}) => {
                 >
                     {expanded ? <ChevronLeftIcon /> : <ChevronRightIcon />}
                 </IconButton>
-
+                
                 {/* Sidebar */}
                 <Sidebar expandedState={{ expanded, setExpanded }} />
+
 
                 {/* Main Area (+Header) */}
                 <div style={{
