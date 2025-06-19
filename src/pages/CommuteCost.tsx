@@ -1,16 +1,20 @@
 import Layout from "../components/Layout";
 import React, { useState, useEffect, useMemo, use } from "react";
-import {
-  getCalendarMatrix,
-  isHoliday,
-} from "../utils/calendar";
+import { getCalendarMatrix, isHoliday } from "../utils/calendar";
 import IconButton from "@mui/material/IconButton";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import Button from "@mui/material/Button"; // 追加
 import axios from "axios";
-const CommuteCost = () => {
 
+interface EditDate {
+  //この型に変更されたかどうかの情報を入れていく
+  date: string; // 日付（YYYY-MM-DD形式）
+  editFlag: boolean; // 編集フラグ
+  removed?: boolean; // 削除フラグ（オプション）
+}
+
+const CommuteCost = () => {
   // 現在の表示月（形式: YYYY-MM）
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
@@ -22,10 +26,10 @@ const CommuteCost = () => {
   const [showResult, setShowResult] = useState(false);
   const [resultText, setResultText] = useState("");
 
-  const [workDates1, setWorkDates1] = useState<string[]>([]); // 出勤日（movement_type = 1）
-  const [workDates4, setWorkDates4] = useState<string[]>([]); // 退勤日（movement_type = 4）
-  const dateObjs1 = workDates1.map((d) => new Date(d));
-  const dateObjs4 = workDates4.map((d) => new Date(d));
+  const [workDates1, setWorkDates1] = useState<EditDate[]>([]); // 出勤日（movement_type = 1）ここをEditDateにする
+  const [workDates4, setWorkDates4] = useState<EditDate[]>([]); // 退勤日（movement_type = 4）
+  const dateObjs1 = workDates1.map((d) => new Date(d.date));
+  const dateObjs4 = workDates4.map((d) => new Date(d.date));
 
   const days1 = dateObjs1.map((d) => d.getDate());
   const days4 = dateObjs4.map((d) => d.getDate());
@@ -55,6 +59,65 @@ const CommuteCost = () => {
       setMonth((prev) => prev + 1);
     }
   };
+  // CommuteCost コンポーネント内に追加
+  const handleRegister = async () => {
+    const requests = [];
+
+    // movementData を作成する関数
+    const getMovementDataForDate = (targetDate: string) => {
+      let moves = [{}];
+
+      if (workDates1.some((d) => d.date === targetDate&&!d.removed)) {
+        moves = [{ movement_type: 1 }];
+        if (workDates4.some((d) => d.date === targetDate&&!d.removed)) {
+          moves = [{ movement_type: 1 }, { movement_type: 4 }];
+        }
+      } else if (workDates4.some((d) => d.date === targetDate&&!d.removed)) {
+        moves = [{ movement_type: 4 }];
+      }
+
+      return moves;
+    };
+
+    // 「変更フラグ true」のデータのみ
+    const editedDates1 = workDates1
+      .filter((d) => d.editFlag)
+      .map((d) => d.date);
+    const editedDates4 = workDates4
+      .filter((d) => d.editFlag)
+      .map((d) => d.date);
+
+    const allEditedDates = Array.from(
+      new Set([...editedDates1, ...editedDates4])
+    );
+
+    const requestList = allEditedDates.map((targetDate) => ({
+      userId: "abc@gmail.com",
+      workDate: new Date(targetDate).toISOString(),
+      movementData: getMovementDataForDate(targetDate),
+      updateUser: "abc@gmail.com",
+      updateDate: new Date().toISOString(),
+    }));
+
+    if (requestList.length === 0) {
+      alert("変更されたデータがありません");
+      return;
+    }
+
+    requests.push(
+      axios.post("http://localhost:8080/commute-cost/register", requestList)
+    );
+
+    console.log(JSON.stringify(requests, null, 2));
+
+    try {
+      await Promise.all(requests);
+      alert("登録に成功しました！");
+    } catch (error) {
+      console.error("登録失敗", error);
+      alert("登録に失敗しました！");
+    }
+  };
 
   useEffect(() => {
     axios
@@ -66,8 +129,8 @@ const CommuteCost = () => {
         },
       })
       .then((res) => {
-        const dates1: string[] = [];
-        const dates4: string[] = [];
+        const dates1: EditDate[] = [];
+        const dates4: EditDate[] = [];
 
         res.data.forEach(
           (item: { work_date: string; movement_data: string }) => {
@@ -78,11 +141,11 @@ const CommuteCost = () => {
                 if (entry.movement_type === 1) {
                   console.log("出勤日（1）:", item.work_date);
 
-                  dates1.push(item.work_date);
+                  dates1.push({date:item.work_date,editFlag: false,removed: false});
                 }
                 if (entry.movement_type === 4) {
                   console.log("退勤日（4）:", item.work_date);
-                  dates4.push(item.work_date);
+                  dates4.push({date:item.work_date, editFlag: false,removed: false});
                 }
               });
             } catch (e) {
@@ -189,6 +252,9 @@ const CommuteCost = () => {
           color="primary"
           style={{ padding: "12px 32px", fontSize: "1.1rem" }}
           onClick={() => {
+            handleRegister();
+            // 登録ボタンがクリックされたときの処理
+
             // 片道・往復の計算
             const setA = new Set(days1);
             const setB = new Set(days4);
@@ -412,7 +478,6 @@ const CommuteCost = () => {
           </div>
         </div>
       )}
-   
     </Layout>
   );
 };
@@ -426,22 +491,37 @@ const CalendarSection = ({
   title: string;
   year: number;
   month: number;
-  workDates: string[]; // 出勤日（movement_type = 1）
-  setWorkDates: React.Dispatch<React.SetStateAction<string[]>>; // 出勤日（movement_type = 1）を更新するための関数
+  workDates: EditDate[]; // 出勤日（movement_type = 1）
+  setWorkDates: React.Dispatch<React.SetStateAction<EditDate[]>>; // 出勤日（movement_type = 1）を更新するための関数
 }) => {
   const matrix = getCalendarMatrix(year, month);
 
   const handleClick = (date: number | null) => {
-    if (!date) return;
-    const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(
-      date
-    ).padStart(2, "0")}`;
-    setWorkDates((prev) =>
-      prev.includes(dateStr)
-        ? prev.filter((d) => d !== dateStr)
-        : [...prev, dateStr]
-    );
-  };
+  if (!date) return;
+  const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(date).padStart(2, "0")}`;
+
+  setWorkDates((prev) => {
+    const found = prev.find((d) => d.date === dateStr);
+
+    if (found) {
+      // ON → OFF （色を消す）→ editFlag true にする（でも配列からは消さない）
+      return prev.map((d) =>
+        d.date === dateStr ? { ...d, editFlag: true, removed: !d.removed } : d
+      );
+    } else {
+      // OFF → ON （色をつける）→ 新規追加 editFlag: true
+      return [...prev, { date: dateStr, editFlag: true,removed: false }];
+    }
+  });
+};
+
+// 色つける判定
+const isSelected = (d: EditDate) => {
+  return !d.removed;
+};
+
+
+  console.log("Clicked date:", workDates);
 
   return (
     <div>
@@ -464,7 +544,7 @@ const CalendarSection = ({
                   2,
                   "0"
                 )}-${String(date).padStart(2, "0")}`;
-                const isWork = workDates.includes(dateStr);
+                const isWork = workDates.some((d) => d.date === dateStr&&isSelected(d));
                 // 背景色の設定
                 let bgColor = "";
                 const isSunday = j === 0;
