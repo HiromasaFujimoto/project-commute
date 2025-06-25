@@ -26,10 +26,18 @@ const CommuteCost = () => {
   const [showResult, setShowResult] = useState(false);
   const [resultText, setResultText] = useState("");
 
+  const [originalDataMap, setOriginalDataMap] = useState<
+    Record<string, { movement_type: number; memo?: string }[]>
+  >({}); // 元データを保持するマップ
+
   const [workDates1, setWorkDates1] = useState<EditDate[]>([]); // 出勤日（movement_type = 1）ここをEditDateにする
   const [workDates4, setWorkDates4] = useState<EditDate[]>([]); // 退勤日（movement_type = 4）
-  const dateObjs1 = workDates1.map((d) => new Date(d.date));
-  const dateObjs4 = workDates4.map((d) => new Date(d.date));
+  const dateObjs1 = workDates1
+    .filter((d) => !d.removed)
+    .map((d) => new Date(d.date));
+  const dateObjs4 = workDates4
+    .filter((d) => !d.removed)
+    .map((d) => new Date(d.date));
 
   const days1 = dateObjs1.map((d) => d.getDate());
   const days4 = dateObjs4.map((d) => d.getDate());
@@ -61,21 +69,84 @@ const CommuteCost = () => {
   };
   // CommuteCost コンポーネント内に追加
   const handleRegister = async () => {
-    const requests = [];
+    let requests = [];
 
-    // movementData を作成する関数
     const getMovementDataForDate = (targetDate: string) => {
-      let moves = [{}];
+      const original = originalDataMap[targetDate] || [];
+      const updatedMovements = [...original];
+      let moves = [];
 
-      if (workDates1.some((d) => d.date === targetDate&&!d.removed)) {
-        moves = [{ movement_type: 1 }];
-        if (workDates4.some((d) => d.date === targetDate&&!d.removed)) {
-          moves = [{ movement_type: 1 }, { movement_type: 4 }];
+      // ==== 出勤 side ====
+      if (workDates1.some((d) => d.date === targetDate && d.editFlag)) {
+        if (workDates1.some((d) => d.date === targetDate && !d.removed)) {
+          // ON： movement_type 1
+          if (updatedMovements.length > 0) {
+            const firstIndex = 0;
+            if (
+              [0, 2, 3, 15].includes(updatedMovements[firstIndex].movement_type)
+            ) {
+              updatedMovements[firstIndex].movement_type = 1;
+            }
+          } else {
+            updatedMovements.unshift({ movement_type: 1 });
+          }
+        } else if (workDates1.some((d) => d.date === targetDate && d.removed)) {
+          // OFF → movement_type:1 を削除
+          const index = updatedMovements.findIndex(
+            (m) => m.movement_type === 1
+          );
+          if (index !== -1) {
+            if (updatedMovements.length === 1) {
+              // [1] だけの場合 → 配列ごと空にする
+              updatedMovements.length = 0;
+            } else {
+              // それ以外 → 1 → 0 に置換
+              updatedMovements[index].movement_type = 0;
+            }
+          }
         }
-      } else if (workDates4.some((d) => d.date === targetDate&&!d.removed)) {
-        moves = [{ movement_type: 4 }];
       }
 
+      // ==== 退勤 side ====
+      if (workDates4.some((d) => d.date === targetDate && d.editFlag)) {
+        if (workDates4.some((d) => d.date === targetDate && !d.removed)) {
+          // ON
+          const has4 = updatedMovements.some((m) => m.movement_type === 4);
+
+          if (updatedMovements.length === 0) {
+            // 元データ空 → 0,4
+            updatedMovements.push({ movement_type: 0 });
+            updatedMovements.push({ movement_type: 4 });
+          } else {
+            const lastIndex = updatedMovements.length - 1;
+            const lastMovementType = updatedMovements[lastIndex].movement_type;
+
+            if (lastMovementType === 7 || lastMovementType === 11) {
+              // 7,11 → 4 に変更
+              updatedMovements[lastIndex].movement_type = 4;
+            } else if (lastMovementType === 15) {
+              // 15 → 0 に変更＋ 4 を追加
+              updatedMovements[lastIndex].movement_type = 0;
+              updatedMovements.push({ movement_type: 4 });
+            } else {
+              // それ以外 → 4 がなければ追加
+              if (!has4) {
+                updatedMovements.push({ movement_type: 4 });
+              }
+            }
+          }
+        } else if (workDates4.some((d) => d.date === targetDate && d.removed)) {
+          // OFF → movement_type:4 を削除
+          const index4 = updatedMovements.findIndex(
+            (m) => m.movement_type === 4
+          );
+          if (index4 !== -1) {
+            updatedMovements.splice(index4, 1);
+          }
+        }
+      }
+
+      moves = [...updatedMovements];
       return moves;
     };
 
@@ -99,23 +170,76 @@ const CommuteCost = () => {
       updateDate: new Date().toISOString(),
     }));
 
-    if (requestList.length === 0) {
-      alert("変更されたデータがありません");
-      return;
-    }
+    // if (requestList.length === 0) {
+    //   alert("変更されたデータがありません");
+    //   return;
+    // }
 
     requests.push(
       axios.post("http://localhost:8080/commute-cost/register", requestList)
     );
 
-    console.log(JSON.stringify(requests, null, 2));
+    console.log("リクエストデータ:", JSON.stringify(requestList, null, 2));
 
     try {
       await Promise.all(requests);
       alert("登録に成功しました！");
+
+      // 成功後 originalDataMap を再取得する
+      axios
+        .get("http://localhost:8080/commute-cost/list", {
+          params: {
+            userid: "abc@gmail.com",
+            year,
+            month,
+          },
+        })
+        .then((res) => {
+          const dates1: EditDate[] = [];
+          const dates4: EditDate[] = [];
+          const originalMap: Record<
+            string,
+            { movement_type: number; memo?: string }[]
+          > = {};
+
+          res.data.forEach(
+            (item: { work_date: string; movement_data: string }) => {
+              try {
+                const parsedList = JSON.parse(item.movement_data);
+                originalMap[item.work_date] = parsedList;
+
+                parsedList.forEach((entry: any) => {
+                  if (entry.movement_type === 1) {
+                    dates1.push({
+                      date: item.work_date,
+                      editFlag: false,
+                      removed: false,
+                    });
+                  }
+                  if (entry.movement_type === 4) {
+                    dates4.push({
+                      date: item.work_date,
+                      editFlag: false,
+                      removed: false,
+                    });
+                  }
+                });
+              } catch (e) {
+                console.error("JSON parse失敗:", e);
+              }
+            }
+          );
+
+          setWorkDates1(dates1);
+          setWorkDates4(dates4);
+          setOriginalDataMap(originalMap); // 更新
+        });
+
+      setShowResult(true);
     } catch (error) {
       console.error("登録失敗", error);
       alert("登録に失敗しました！");
+      setShowResult(false);
     }
   };
 
@@ -131,21 +255,35 @@ const CommuteCost = () => {
       .then((res) => {
         const dates1: EditDate[] = [];
         const dates4: EditDate[] = [];
+        const originalMap: Record<
+          string,
+          { movement_type: number; memo?: string }[]
+        > = {};
 
         res.data.forEach(
           (item: { work_date: string; movement_data: string }) => {
             try {
-              const parsedList = JSON.parse(item.movement_data); // ← ここは「配列」
+              const parsedList = JSON.parse(item.movement_data); //movement_dataはJson文字列だから、まずは配列に変換する
+              // originalMap にセット
+              originalMap[item.work_date] = parsedList;
 
               parsedList.forEach((entry: any) => {
                 if (entry.movement_type === 1) {
                   console.log("出勤日（1）:", item.work_date);
 
-                  dates1.push({date:item.work_date,editFlag: false,removed: false});
+                  dates1.push({
+                    date: item.work_date,
+                    editFlag: false,
+                    removed: false,
+                  });
                 }
                 if (entry.movement_type === 4) {
                   console.log("退勤日（4）:", item.work_date);
-                  dates4.push({date:item.work_date, editFlag: false,removed: false});
+                  dates4.push({
+                    date: item.work_date,
+                    editFlag: false,
+                    removed: false,
+                  });
                 }
               });
             } catch (e) {
@@ -155,12 +293,15 @@ const CommuteCost = () => {
         );
         setWorkDates1(dates1);
         setWorkDates4(dates4);
+        setOriginalDataMap(originalMap); // ← これ追加
 
         console.log("出勤日リスト（1）:", dates1);
         console.log("退勤日リスト（4）:", dates4);
       })
       .catch((err) => {
         console.error("API失敗", err);
+        setShowResult(false);
+        alert("データの取得に失敗しました。");
       });
   }, [year, month]);
 
@@ -252,8 +393,15 @@ const CommuteCost = () => {
           color="primary"
           style={{ padding: "12px 32px", fontSize: "1.1rem" }}
           onClick={() => {
-            handleRegister();
+            // const latestDays1 = workDates1
+            //   .filter((d) => !d.removed)
+            //   .map((d) => new Date(d.date).getDate());
+            // const latestDays4 = workDates4
+            //   .filter((d) => !d.removed)
+            //   .map((d) => new Date(d.date).getDate());
+
             // 登録ボタンがクリックされたときの処理
+            handleRegister();
 
             // 片道・往復の計算
             const setA = new Set(days1);
@@ -290,7 +438,7 @@ const CommuteCost = () => {
                 }`;
 
               setResultText(result);
-              setShowResult(true);
+              // setShowResult(true);
             }
           }}
         >
@@ -389,6 +537,12 @@ const CommuteCost = () => {
                 if (oneWayDays.length === 0) {
                   const text = `往復:${roundTripDays.length}日分\n出勤日:${
                     roundTripDays.join(",") || "-"
+                  }`;
+                  navigator.clipboard.writeText(text);
+                  alert("コピーしました");
+                } else if (roundTripDays.length === 0) {
+                  const text = `片道:${oneWayDays.length}日分\n出勤日:${
+                    oneWayDays.join(",") || "-"
                   }`;
                   navigator.clipboard.writeText(text);
                   alert("コピーしました");
@@ -497,29 +651,33 @@ const CalendarSection = ({
   const matrix = getCalendarMatrix(year, month);
 
   const handleClick = (date: number | null) => {
-  if (!date) return;
-  const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(date).padStart(2, "0")}`;
+    if (!date) return;
+    const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(
+      date
+    ).padStart(2, "0")}`;
 
-  setWorkDates((prev) => {
-    const found = prev.find((d) => d.date === dateStr);
+    setWorkDates((prev) => {
+      const found = prev.find((d) => d.date === dateStr);
 
-    if (found) {
-      // ON → OFF （色を消す）→ editFlag true にする（でも配列からは消さない）
-      return prev.map((d) =>
-        d.date === dateStr ? { ...d, editFlag: true, removed: !d.removed } : d
-      );
-    } else {
-      // OFF → ON （色をつける）→ 新規追加 editFlag: true
-      return [...prev, { date: dateStr, editFlag: true,removed: false }];
-    }
-  });
-};
+      if (found) {
+        // ON → OFF （色を消す）→ editFlag true にする（でも配列からは消さない）
+        return prev.map(
+          (d) =>
+            d.date === dateStr
+              ? { ...d, editFlag: true, removed: !d.removed }
+              : d //editFlagがtrueになっていたからクリックしても色が消えなくなっていた
+        );
+      } else {
+        // OFF → ON （色をつける）→ 新規追加 editFlag: true
+        return [...prev, { date: dateStr, editFlag: true, removed: false }];
+      }
+    });
+  };
 
-// 色つける判定
-const isSelected = (d: EditDate) => {
-  return !d.removed;
-};
-
+  // 色つける判定
+  const isSelected = (d: EditDate) => {
+    return !d.removed;
+  };
 
   console.log("Clicked date:", workDates);
 
@@ -544,7 +702,9 @@ const isSelected = (d: EditDate) => {
                   2,
                   "0"
                 )}-${String(date).padStart(2, "0")}`;
-                const isWork = workDates.some((d) => d.date === dateStr&&isSelected(d));
+                const isWork = workDates.some(
+                  (d) => d.date === dateStr && isSelected(d)
+                );
                 // 背景色の設定
                 let bgColor = "";
                 const isSunday = j === 0;
