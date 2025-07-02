@@ -47,6 +47,24 @@ const CommuteCost = () => {
 
   const [total, setTotal] = useState(0); // 合計金額の状態を追加
 
+  const [cachedEdits, setCachedEdits] = useState({});
+  const LOCAL_STORAGE_KEY = "commuteEdits";
+
+  const updateAndSaveEdits = (
+    year: number,
+    month: number,
+    workDates1: EditDate[],
+    workDates4: EditDate[]
+  ) => {
+    const key = `${year}-${String(month).padStart(2, "0")}`;
+    const newCache = {
+      ...JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "{}"),
+      [key]: { workDates1, workDates4 },
+    };
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(newCache));
+    setCachedEdits(newCache);
+  };
+
   const dateObj = new Date(2025, 4, 5);
   const dateObj2 = new Date(2025, 4, 8);
 
@@ -162,6 +180,7 @@ const CommuteCost = () => {
       new Set([...editedDates1, ...editedDates4])
     );
 
+    console.log("変更された日付:", getMovementDataForDate("2025-05-05"));
     const requestList = allEditedDates.map((targetDate) => ({
       userId: "abc@gmail.com",
       workDate: new Date(targetDate).toISOString(),
@@ -201,34 +220,31 @@ const CommuteCost = () => {
             string,
             { movement_type: number; memo?: string }[]
           > = {};
-
-          res.data.forEach(
-            (item: { work_date: string; movement_data: string }) => {
-              try {
-                const parsedList = JSON.parse(item.movement_data);
-                originalMap[item.work_date] = parsedList;
-
-                parsedList.forEach((entry: any) => {
-                  if (entry.movement_type === 1) {
-                    dates1.push({
-                      date: item.work_date,
-                      editFlag: false,
-                      removed: false,
-                    });
-                  }
-                  if (entry.movement_type === 4) {
-                    dates4.push({
-                      date: item.work_date,
-                      editFlag: false,
-                      removed: false,
-                    });
-                  }
-                });
-              } catch (e) {
-                console.error("JSON parse失敗:", e);
-              }
+          res.data.forEach((item: { workDate: string; movementData: [] }) => {
+            try {
+              const parsedList = item.movementData;
+              originalMap[item.workDate] = parsedList;
+              console.log("パースリスト", parsedList);
+              parsedList.forEach((entry: any) => {
+                if (entry.movement_type === 1) {
+                  dates1.push({
+                    date: item.workDate,
+                    editFlag: false,
+                    removed: false,
+                  });
+                }
+                if (entry.movement_type === 4) {
+                  dates4.push({
+                    date: item.workDate,
+                    editFlag: false,
+                    removed: false,
+                  });
+                }
+              });
+            } catch (e) {
+              console.error("JSON parse失敗:", e);
             }
-          );
+          });
 
           setWorkDates1(dates1);
           setWorkDates4(dates4);
@@ -242,6 +258,23 @@ const CommuteCost = () => {
       setShowResult(false);
     }
   };
+  useEffect(() => {
+    const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        setCachedEdits(parsed);
+
+        const key = `${year}-${String(month).padStart(2, "0")}`;
+        if (parsed[key]) {
+          setWorkDates1(parsed[key].workDates1 || []);
+          setWorkDates4(parsed[key].workDates4 || []);
+        }
+      } catch (e) {
+        console.error("ローカルストレージ読み込み失敗:", e);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     axios
@@ -259,41 +292,39 @@ const CommuteCost = () => {
           string,
           { movement_type: number; memo?: string }[]
         > = {};
+        res.data.forEach((item: { workDate: string; movementData: [] }) => {
+          try {
+            console.log("取得したデータ:", item.movementData);
+            const parsedList = item.movementData; //movement_dataはJson文字列だから、まずは配列に変換する
+            // originalMap にセット
+            originalMap[item.workDate] = parsedList;
 
-        res.data.forEach(
-          (item: { work_date: string; movement_data: string }) => {
-            try {
-              const parsedList = JSON.parse(item.movement_data); //movement_dataはJson文字列だから、まずは配列に変換する
-              // originalMap にセット
-              originalMap[item.work_date] = parsedList;
+            parsedList.forEach((entry: any) => {
+              if (entry.movement_type === 1) {
+                console.log("出勤日（1）:", item.workDate);
 
-              parsedList.forEach((entry: any) => {
-                if (entry.movement_type === 1) {
-                  console.log("出勤日（1）:", item.work_date);
-
-                  dates1.push({
-                    date: item.work_date,
-                    editFlag: false,
-                    removed: false,
-                  });
-                }
-                if (entry.movement_type === 4) {
-                  console.log("退勤日（4）:", item.work_date);
-                  dates4.push({
-                    date: item.work_date,
-                    editFlag: false,
-                    removed: false,
-                  });
-                }
-              });
-            } catch (e) {
-              console.error("JSON parse失敗:", e);
-            }
+                dates1.push({
+                  date: item.workDate,
+                  editFlag: false,
+                  removed: false,
+                });
+              }
+              if (entry.movement_type === 4) {
+                console.log("退勤日（4）:", item.workDate);
+                dates4.push({
+                  date: item.workDate,
+                  editFlag: false,
+                  removed: false,
+                });
+              }
+            });
+          } catch (e) {
+            console.error("JSON parse失敗:", e);
           }
-        );
+        });
         setWorkDates1(dates1);
         setWorkDates4(dates4);
-        setOriginalDataMap(originalMap); // ← これ追加
+        setOriginalDataMap(originalMap);
 
         console.log("出勤日リスト（1）:", dates1);
         console.log("退勤日リスト（4）:", dates4);
