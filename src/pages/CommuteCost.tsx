@@ -195,7 +195,7 @@ const CommuteCost = () => {
     // }
 
     requests.push(
-      axios.post("http://localhost:8080/commute-cost/register", requestList)
+      axios.post("http://localhost:8080/api/commute-cost/register", requestList)
     );
 
     console.log("リクエストデータ:", JSON.stringify(requestList, null, 2));
@@ -206,7 +206,7 @@ const CommuteCost = () => {
 
       // 成功後 originalDataMap を再取得する
       axios
-        .get("http://localhost:8080/commute-cost/list", {
+        .get("http://localhost:8080/api/commute-cost/list", {
           params: {
             userid: "abc@gmail.com",
             year,
@@ -220,31 +220,33 @@ const CommuteCost = () => {
             string,
             { movement_type: number; memo?: string }[]
           > = {};
-          res.data.forEach((item: { workDate: string; movementData: [] }) => {
-            try {
-              const parsedList = item.movementData;
-              originalMap[item.workDate] = parsedList;
-              console.log("パースリスト", parsedList);
-              parsedList.forEach((entry: any) => {
-                if (entry.movement_type === 1) {
-                  dates1.push({
-                    date: item.workDate,
-                    editFlag: false,
-                    removed: false,
-                  });
-                }
-                if (entry.movement_type === 4) {
-                  dates4.push({
-                    date: item.workDate,
-                    editFlag: false,
-                    removed: false,
-                  });
-                }
-              });
-            } catch (e) {
-              console.error("JSON parse失敗:", e);
+          res.data.forEach(
+            (item: { work_date: string; movement_data: string }) => {
+              console.log("APIレスポンス:", res.data);
+              try {
+                const parsedList = JSON.parse(item.movement_data);
+                console.log("パースリスト", parsedList);
+                parsedList.forEach((entry: any) => {
+                  if (entry.movement_type === 1) {
+                    dates1.push({
+                      date: item.work_date,
+                      editFlag: false,
+                      removed: false,
+                    });
+                  }
+                  if (entry.movement_type === 4) {
+                    dates4.push({
+                      date: item.work_date,
+                      editFlag: false,
+                      removed: false,
+                    });
+                  }
+                });
+              } catch (e) {
+                console.error("JSON parse失敗:", e);
+              }
             }
-          });
+          );
 
           setWorkDates1(dates1);
           setWorkDates4(dates4);
@@ -278,7 +280,7 @@ const CommuteCost = () => {
 
   useEffect(() => {
     axios
-      .get("http://localhost:8080/commute-cost/list", {
+      .get("http://localhost:8080/api/commute-cost/list", {
         params: {
           userid: "abc@gmail.com",
           year,
@@ -292,36 +294,38 @@ const CommuteCost = () => {
           string,
           { movement_type: number; memo?: string }[]
         > = {};
-        res.data.forEach((item: { workDate: string; movementData: [] }) => {
-          try {
-            console.log("取得したデータ:", item.movementData);
-            const parsedList = item.movementData; //movement_dataはJson文字列だから、まずは配列に変換する
-            // originalMap にセット
-            originalMap[item.workDate] = parsedList;
+        res.data.forEach(
+          (item: { work_date: string; movement_data: string }) => {
+            try {
+              const parsedList = JSON.parse(item.movement_data);
 
-            parsedList.forEach((entry: any) => {
-              if (entry.movement_type === 1) {
-                console.log("出勤日（1）:", item.workDate);
+              console.log(parsedList);
+              originalMap[item.work_date] = parsedList;
 
-                dates1.push({
-                  date: item.workDate,
-                  editFlag: false,
-                  removed: false,
-                });
-              }
-              if (entry.movement_type === 4) {
-                console.log("退勤日（4）:", item.workDate);
-                dates4.push({
-                  date: item.workDate,
-                  editFlag: false,
-                  removed: false,
-                });
-              }
-            });
-          } catch (e) {
-            console.error("JSON parse失敗:", e);
+              parsedList.forEach((entry: any) => {
+                if (entry.movement_type === 1) {
+                  console.log("出勤日（1）:", item.work_date);
+
+                  dates1.push({
+                    date: item.work_date,
+                    editFlag: false,
+                    removed: false,
+                  });
+                }
+                if (entry.movement_type === 4) {
+                  console.log("退勤日（4）:", item.work_date);
+                  dates4.push({
+                    date: item.work_date,
+                    editFlag: false,
+                    removed: false,
+                  });
+                }
+              });
+            } catch (e) {
+              console.error("JSON parse失敗:", e);
+            }
           }
-        });
+        );
         setWorkDates1(dates1);
         setWorkDates4(dates4);
         setOriginalDataMap(originalMap);
@@ -711,6 +715,8 @@ const CalendarSection = ({
   };
 
   console.log("Clicked date:", workDates);
+  console.log("Clicked y:", year);
+  console.log("Clicked m", month);
 
   return (
     <div>
