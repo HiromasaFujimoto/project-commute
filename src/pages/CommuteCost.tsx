@@ -94,12 +94,14 @@ const CommuteCost = () => {
       const updatedMovements = [...original];
       let moves = [];
 
+      console.log("updatedMovements:", updatedMovements);
       // ==== 出勤 side ====
       if (workDates1.some((d) => d.date === targetDate && d.editFlag)) {
         if (workDates1.some((d) => d.date === targetDate && !d.removed)) {
           // ON： movement_type 1
           if (updatedMovements.length > 0) {
             const firstIndex = 0;
+
             if (
               [0, 2, 3, 15].includes(updatedMovements[firstIndex].movement_type)
             ) {
@@ -107,6 +109,8 @@ const CommuteCost = () => {
             }
           } else {
             updatedMovements.unshift({ movement_type: 1 });
+
+            
           }
         } else if (workDates1.some((d) => d.date === targetDate && d.removed)) {
           // OFF → movement_type:1 を削除
@@ -198,8 +202,8 @@ const CommuteCost = () => {
       axios.post("http://localhost:8080/api/commute-cost/register", requestList)
     );
 
-    console.log("リクエストデータ:", JSON.stringify(requestList, null, 2));
-
+    // console.log("リクエストデータ:", JSON.stringify(requestList, null, 2));
+    // console.log("リクエスト",requestList)
     try {
       await Promise.all(requests);
       alert("登録に成功しました！");
@@ -222,10 +226,12 @@ const CommuteCost = () => {
           > = {};
           res.data.forEach(
             (item: { work_date: string; movement_data: string }) => {
-              console.log("APIレスポンス:", res.data);
+              // console.log("APIレスポンス:", res.data);
               try {
                 const parsedList = JSON.parse(item.movement_data);
-                console.log("パースリスト", parsedList);
+                originalMap[item.work_date] = parsedList;
+
+                // console.log("パースリスト", parsedList);
                 parsedList.forEach((entry: any) => {
                   if (entry.movement_type === 1) {
                     dates1.push({
@@ -299,12 +305,12 @@ const CommuteCost = () => {
             try {
               const parsedList = JSON.parse(item.movement_data);
 
-              console.log(parsedList);
+              // console.log(parsedList);
               originalMap[item.work_date] = parsedList;
 
               parsedList.forEach((entry: any) => {
                 if (entry.movement_type === 1) {
-                  console.log("出勤日（1）:", item.work_date);
+                  // console.log("出勤日（1）:", item.work_date);
 
                   dates1.push({
                     date: item.work_date,
@@ -313,7 +319,7 @@ const CommuteCost = () => {
                   });
                 }
                 if (entry.movement_type === 4) {
-                  console.log("退勤日（4）:", item.work_date);
+                  // console.log("退勤日（4）:", item.work_date);
                   dates4.push({
                     date: item.work_date,
                     editFlag: false,
@@ -330,8 +336,9 @@ const CommuteCost = () => {
         setWorkDates4(dates4);
         setOriginalDataMap(originalMap);
 
-        console.log("出勤日リスト（1）:", dates1);
+        console.log("出勤日リスト（1）:", dates1);//ここのデータが入ってるか確認する
         console.log("退勤日リスト（4）:", dates4);
+        console.log("originalMap:", originalMap);
       })
       .catch((err) => {
         console.error("API失敗", err);
@@ -714,9 +721,9 @@ const CalendarSection = ({
     return !d.removed;
   };
 
-  console.log("Clicked date:", workDates);
-  console.log("Clicked y:", year);
-  console.log("Clicked m", month);
+  // console.log("Clicked date:", workDates);
+  // console.log("Clicked y:", year);
+  // console.log("Clicked m", month);
 
   return (
     <div>
