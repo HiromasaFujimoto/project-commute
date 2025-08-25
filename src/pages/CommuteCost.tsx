@@ -186,10 +186,10 @@ const CommuteCost = () => {
 
     console.log("変更された日付:", getMovementDataForDate("2025-05-05"));
     const requestList = allEditedDates.map((targetDate) => ({
-      userId: "abc@gmail.com",
+      userId: "hiromasa.fujimoto@regrit-p.com",
       workDate: new Date(targetDate).toISOString(),
       movementData: getMovementDataForDate(targetDate),
-      updateUser: "abc@gmail.com",
+      updateUser: "hiromasa.fujimoto@regrit-p.com",
       updateDate: new Date().toISOString(),
     }));
 
@@ -212,7 +212,7 @@ const CommuteCost = () => {
       axios
         .get("http://localhost:8080/api/commute-cost/list", {
           params: {
-            userid: "abc@gmail.com",
+            userid: "hiromasa.fujimoto@regrit-p.com",//メールアドレスをのものに指定してUATテストを実施
             year,
             month,
           },
@@ -288,7 +288,7 @@ const CommuteCost = () => {
     axios
       .get("http://localhost:8080/api/commute-cost/list", {
         params: {
-          userid: "abc@gmail.com",
+          userid: "hiromasa.fujimoto@regrit-p.com",//メールアドレスを藤本のものに指定してUATテストを実施
           year,
           month,
         },
