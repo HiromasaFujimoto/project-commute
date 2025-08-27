@@ -65,6 +65,12 @@ const CommuteCost = () => {
     setCachedEdits(newCache);
   };
 
+  // 追加：編集中の状態を常にキャッシュ
+useEffect(() => {
+  updateAndSaveEdits(year, month, workDates1, workDates4);
+}, [year, month, workDates1, workDates4]);
+
+
   const dateObj = new Date(2025, 4, 5);
   const dateObj2 = new Date(2025, 4, 8);
 
@@ -257,6 +263,15 @@ const CommuteCost = () => {
           setWorkDates1(dates1);
           setWorkDates4(dates4);
           setOriginalDataMap(originalMap); // 更新
+
+          // ★ 登録後は editFlag をリセットした配列で state を更新
+          const reset1 = dates1.map(d => ({ ...d, editFlag: false }));
+          const reset4 = dates4.map(d => ({ ...d, editFlag: false }));
+          setWorkDates1(reset1);
+          setWorkDates4(reset4);
+
+          // ★ 同時にローカルキャッシュも更新
+          updateAndSaveEdits(year, month, reset1, reset4);
         });
 
       setShowResult(true);
@@ -294,6 +309,16 @@ const CommuteCost = () => {
         },
       })
       .then((res) => {
+        const key = `${year}-${String(month).padStart(2, "0")}`;
+        const allCache = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "{}");
+        const cached = allCache[key] as { workDates1?: EditDate[]; workDates4?: EditDate[] } | undefined;
+
+        const mergeEdits = (api: EditDate[], cache?: EditDate[]) => {
+        if (!cache) return api;
+        const map = new Map(api.map(d => [d.date, d]));
+        cache.forEach(d => map.set(d.date, d)); // 同日付はキャッシュ優先
+        return Array.from(map.values());
+        };
         const dates1: EditDate[] = [];
         const dates4: EditDate[] = [];
         const originalMap: Record<
@@ -332,13 +357,17 @@ const CommuteCost = () => {
             }
           }
         );
-        setWorkDates1(dates1);
-        setWorkDates4(dates4);
+        // ↓ 元の setWorkDates1/4 の前にこの2行を入れる
+        const merged1 = mergeEdits(dates1, cached?.workDates1);
+        const merged4 = mergeEdits(dates4, cached?.workDates4);
+
+        setWorkDates1(merged1);
+        setWorkDates4(merged4);
         setOriginalDataMap(originalMap);
 
-        console.log("出勤日リスト（1）:", dates1);//ここのデータが入ってるか確認する
-        console.log("退勤日リスト（4）:", dates4);
-        console.log("originalMap:", originalMap);
+        // console.log("出勤日リスト（1）:", dates1);//ここのデータが入ってるか確認する
+        // console.log("退勤日リスト（4）:", dates4);
+        // console.log("originalMap:", originalMap);
       })
       .catch((err) => {
         console.error("API失敗", err);
@@ -414,6 +443,7 @@ const CommuteCost = () => {
           workDates={workDates1} // 出勤日（movement_type = 1）
           setWorkDates={setWorkDates1} // 出勤日（movement_type = 1）を更新するための関数
           originalDataMap={originalDataMap} // ← 追加
+          movementType={1}//←追加
         />
         <CalendarSection
           title="退勤"
@@ -422,6 +452,7 @@ const CommuteCost = () => {
           workDates={workDates4} // 出勤日（movement_type = 4）
           setWorkDates={setWorkDates4} // 出勤日（movement_type = 4）を更新するための関数
           originalDataMap={originalDataMap} // ← 追加
+          movementType={4}//←追加
         />
       </div>
       <div
@@ -686,6 +717,7 @@ const CalendarSection = ({
   workDates, // 出勤日（movement_type = 1）
   setWorkDates, // 出勤日（movement_type = 1）を更新するための関数
   originalDataMap, // ← 追加
+  movementType, // ←追加
 }: {
   title: string;
   year: number;
@@ -693,6 +725,7 @@ const CalendarSection = ({
   workDates: EditDate[]; // 出勤日（movement_type = 1）
   setWorkDates: React.Dispatch<React.SetStateAction<EditDate[]>>; // 出勤日（movement_type = 1）を更新するための関数
   originalDataMap: Record<string, { movement_type: number; memo?: string }[]>; // ← 追加
+  movementType: 1 | 4; // ←追加
 }) => {
   const matrix = getCalendarMatrix(year, month);
 
@@ -728,11 +761,11 @@ const CalendarSection = ({
   return (
     <div>
       <h3>{title}</h3>
-      <table>
+      <table style={{ tableLayout: "fixed", width: "500px", borderCollapse: "collapse" }}>
         <thead>
           <tr>
             {["日", "月", "火", "水", "木", "金", "土"].map((day) => (
-              <th key={day}>{day}</th>
+              <th key={day} style={{ fontSize: "14px", padding: "4px 0" }}>{day}</th>
             ))}
           </tr>
         </thead>
@@ -740,75 +773,91 @@ const CalendarSection = ({
           {matrix.map((week, i) => (
             <tr key={i}>
               {week.map((date, j) => {
-                if (!date) return <td key={j}></td>;
+                if (!date) return <td key={j} style={{ width: `${100/7}%`, height: "72px" }}></td>;
+  
+                  const dateStr = `${year}-${String(month).padStart(
+                    2,
+                    "0"
+                  )}-${String(date).padStart(2, "0")}`;
+                  const isWork = workDates.some(
+                    (d) => d.date === dateStr && isSelected(d)
+                  );
+                  const memoTextColor = isWork ? "#fff" : "#333"; // 選択時は白、非選択時は濃いグレー
+                  // originalDataMapからmemoを取得
+                   const memoText = (originalDataMap?.[dateStr] || [])
+                    .find((m) => m.movement_type === movementType && m.memo)
+                    ?.memo ??"";
 
-                const dateStr = `${year}-${String(month).padStart(
-                  2,
-                  "0"
-                )}-${String(date).padStart(2, "0")}`;
-                const isWork = workDates.some(
-                  (d) => d.date === dateStr && isSelected(d)
-                );
-
-                // memo を取得（該当日付の全 movementData の memo を結合）
-                const memoList = (originalDataMap?.[dateStr] || [])
-                  .map((m) => m.memo)
-                  .filter(Boolean) as string[];
-                const memoText = memoList.length ? memoList.join(" / ") : "";
-
-                // 背景色の設定
-                let bgColor = "";
-                const isSunday = j === 0;
-                const isSaturday = j === 6;
-
-                let isHolidayCell = false;
-                if (date) {
-                  const dateObj = new Date(year, month - 1, date);
-                  isHolidayCell = isHoliday(dateObj);
-                }
-                return (
-                  <td
-                    key={j}
-                    className={
-                      (isSunday ? "sunday " : "") +
-                      (isSaturday ? "saturday " : "") +
-                      (isHolidayCell ? "holiday " : "") +
-                      (isWork ? "selected" : "")
-                    }
-                    style={{
-                      backgroundColor: bgColor,
-                      cursor: "pointer",
-                      textAlign: "center",
-                      verticalAlign: "top",
-                      padding: "6px",
-                      position: "relative",
-                    }}
-                    onClick={() => handleClick(date)}
-                  >
-                    <div>{date}</div>
-                    {memoText && (
+                  // 背景色の設定
+                  let bgColor = "";
+                  const isSunday = j === 0;
+                  const isSaturday = j === 6;
+  
+                  let isHolidayCell = false;
+                  if (date) {
+                    const dateObj = new Date(year, month - 1, date);
+                    isHolidayCell = isHoliday(dateObj);
+                  }
+                  return (
+                    <td
+                      key={j}
+                      className={
+                        (isSunday ? "sunday " : "") +
+                        (isSaturday ? "saturday " : "") +
+                        (isHolidayCell ? "holiday " : "") +
+                        (isWork ? "selected" : "")
+                      }
+                      style={{
+                        // 固定サイズ（幅はテーブル固定で均等割り、縦は固定px）
+                        width: `${100 / 7}%`,
+                        maxWidth: `${100 / 7}%`,
+                        height: "72px",
+                        boxSizing: "border-box",
+                        padding: "6px",
+                        cursor: "pointer",
+                        textAlign: "center",
+                        verticalAlign: "top",
+                        overflow: "hidden", // はみ出しを隠す
+                        whiteSpace: "nowrap", // 改行させない
+                      }}
+                      onClick={() => handleClick(date)}
+                    >
                       <div
                         style={{
-                          marginTop: "4px",
-                          fontSize: "0.7rem",
-                          color: "#666",
-                          whiteSpace: "nowrap",
+                          fontSize: "14px", // 日付の文字サイズ固定
+                          lineHeight: "16px",
+                          height: "18px",
                           overflow: "hidden",
                           textOverflow: "ellipsis",
-                          maxWidth: "80px",
+                          whiteSpace: "nowrap",
                         }}
-                        title={memoText}
                       >
-                        {memoText}
+                        {date}
                       </div>
-                    )}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                      {memoText && (
+                        <div
+                          style={{
+                            marginTop: "4px",
+                            fontSize: "10px", // memoの文字サイズ固定
+                            color: memoTextColor, //差し替え
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            maxWidth: "100%",
+                            height: "calc(72px - 18px - 12px)", // セル内に収める
+                          }}
+                          title={memoText}
+                        >
+                          {memoText}
+                        </div>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
     </div>
   );
 };
