@@ -413,6 +413,7 @@ const CommuteCost = () => {
           month={month}
           workDates={workDates1} // 出勤日（movement_type = 1）
           setWorkDates={setWorkDates1} // 出勤日（movement_type = 1）を更新するための関数
+          originalDataMap={originalDataMap} // ← 追加
         />
         <CalendarSection
           title="退勤"
@@ -420,6 +421,7 @@ const CommuteCost = () => {
           month={month}
           workDates={workDates4} // 出勤日（movement_type = 4）
           setWorkDates={setWorkDates4} // 出勤日（movement_type = 4）を更新するための関数
+          originalDataMap={originalDataMap} // ← 追加
         />
       </div>
       <div
@@ -683,12 +685,14 @@ const CalendarSection = ({
   month,
   workDates, // 出勤日（movement_type = 1）
   setWorkDates, // 出勤日（movement_type = 1）を更新するための関数
+  originalDataMap, // ← 追加
 }: {
   title: string;
   year: number;
   month: number;
   workDates: EditDate[]; // 出勤日（movement_type = 1）
   setWorkDates: React.Dispatch<React.SetStateAction<EditDate[]>>; // 出勤日（movement_type = 1）を更新するための関数
+  originalDataMap: Record<string, { movement_type: number; memo?: string }[]>; // ← 追加
 }) => {
   const matrix = getCalendarMatrix(year, month);
 
@@ -721,10 +725,6 @@ const CalendarSection = ({
     return !d.removed;
   };
 
-  // console.log("Clicked date:", workDates);
-  // console.log("Clicked y:", year);
-  // console.log("Clicked m", month);
-
   return (
     <div>
       <h3>{title}</h3>
@@ -749,6 +749,13 @@ const CalendarSection = ({
                 const isWork = workDates.some(
                   (d) => d.date === dateStr && isSelected(d)
                 );
+
+                // memo を取得（該当日付の全 movementData の memo を結合）
+                const memoList = (originalDataMap?.[dateStr] || [])
+                  .map((m) => m.memo)
+                  .filter(Boolean) as string[];
+                const memoText = memoList.length ? memoList.join(" / ") : "";
+
                 // 背景色の設定
                 let bgColor = "";
                 const isSunday = j === 0;
@@ -772,10 +779,29 @@ const CalendarSection = ({
                       backgroundColor: bgColor,
                       cursor: "pointer",
                       textAlign: "center",
+                      verticalAlign: "top",
+                      padding: "6px",
+                      position: "relative",
                     }}
                     onClick={() => handleClick(date)}
                   >
-                    {date}
+                    <div>{date}</div>
+                    {memoText && (
+                      <div
+                        style={{
+                          marginTop: "4px",
+                          fontSize: "0.7rem",
+                          color: "#666",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          maxWidth: "80px",
+                        }}
+                        title={memoText}
+                      >
+                        {memoText}
+                      </div>
+                    )}
                   </td>
                 );
               })}
