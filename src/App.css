@@ -77,6 +77,10 @@ td:hover {
   font-size: 1.8rem;   /* 少し小さく */
 }
 
+.calendar-right-spacer{
+  width:48px;
+  display: inline-block;
+}
 .fare-input {
   display: flex;
   justify-content: flex-end;

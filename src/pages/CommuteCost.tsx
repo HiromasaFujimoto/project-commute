@@ -6,6 +6,7 @@ import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import Button from "@mui/material/Button"; // 追加
 import axios from "axios";
+import warningData from "../assets/warning_mark.png";
 
 interface EditDate {
   //この型に変更されたかどうかの情報を入れていく
@@ -21,7 +22,12 @@ const CommuteCost = () => {
   const [month, setMonth] = useState(today.getMonth() + 1);
   const matrix = getCalendarMatrix(year, month);
 
-  const [fare, setFare] = useState(0); // 片道料金の状態を追加
+  // const [fare, setFare] = useState(0); // 片道料金の状態を追加
+  // 片道料金 state
+const [fare, setFare] = useState<number>(() => {
+  const saved = localStorage.getItem("oneWayFare");
+  return saved ? Number(saved) : 0;
+});
 
   const [showResult, setShowResult] = useState(false);
   const [resultText, setResultText] = useState("");
@@ -91,6 +97,7 @@ useEffect(() => {
       setMonth((prev) => prev + 1);
     }
   };
+  
   // CommuteCost コンポーネント内に追加
   const handleRegister = async () => {
     let requests = [];
@@ -385,23 +392,33 @@ useEffect(() => {
     }
   }, [fare, days1.length, days4.length]);
 
+  // fare が変わるたびに保存
+useEffect(() => {
+  localStorage.setItem("oneWayFare", String(fare));
+}, [fare]);
+
   return (
     <Layout title="通勤費簡略化ツール">
       <div className="calendar-header">
         <IconButton onClick={goToPreviousMonth} size="large">
           <ChevronLeftIcon />
         </IconButton>
-        <span
+        <span 
+        // className="calendar-title"
           style={{ fontWeight: "bold", fontSize: "1.3rem", marginTop: "8px" }}
         >
           {year}年{month}月
         </span>
+        {(month != today.getMonth() + 1 && year === today.getFullYear()) ? (
         <IconButton onClick={goToNextMonth} size="large">
           <ChevronRightIcon />
-        </IconButton>
+        </IconButton>):(
+          //右矢印を出さない月でも列幅を維持する
+          <span className="calendar-right-spacer"/>)}
       </div>
 
       <div>
+        
         <div className="fare-input" style={{ height: "10px" }}>
           <label>
             片道料金：
@@ -435,6 +452,14 @@ useEffect(() => {
           </label>
         </div>
       </div>
+
+      <div style={{display:'flex', alignItems:'center', gap:'8px',justifyContent:'center'}}>
+        <p>
+          <img src={warningData} alt="注意" width={24} height={24}/>
+          カレンダーのメモは、その日を未選択（白色）にして「登録・出力」を押すと削除されます。
+        </p>
+      </div>
+
       <div className="calendar-wrapper">
         <CalendarSection
           title="出勤"
