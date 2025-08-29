@@ -55,6 +55,7 @@ const [fare, setFare] = useState<number>(() => {
 
   const [cachedEdits, setCachedEdits] = useState({});
   const LOCAL_STORAGE_KEY = "commuteEdits";
+ 
 
   const updateAndSaveEdits = (
     year: number,
@@ -419,7 +420,7 @@ useEffect(() => {
 
       <div>
         
-        <div className="fare-input" style={{ height: "10px" }}>
+        <div className="fare-input" style={{ height: "10px", margin:"50px 0 15px 0" }}>
           <label>
             片道料金：
             <input
@@ -453,12 +454,23 @@ useEffect(() => {
         </div>
       </div>
 
-      <div style={{display:'flex', alignItems:'center', gap:'8px',justifyContent:'center'}}>
-        <p>
-          <img src={warningData} alt="注意" width={24} height={24}/>
-          カレンダーのメモは、その日を未選択（白色）にして「登録・出力」を押すと削除されます。
-        </p>
-      </div>
+ <div
+  style={{
+    backgroundColor: "#FFF3CD",
+    border: "1px solid #FFEEBA",
+    padding: "10px",
+    borderRadius: "6px",
+    color: "#856404",
+    maxWidth: "600px",
+    margin: "0 auto",
+  }}
+>
+  ⚠️ <strong>注意：</strong>
+  その日を未選択（白色）のまま「登録・出力」を押すと、
+  カレンダーのメモは<strong>削除されます</strong>。
+</div>
+
+
 
       <div className="calendar-wrapper">
         <CalendarSection
@@ -782,11 +794,14 @@ const CalendarSection = ({
   const isSelected = (d: EditDate) => {
     return !d.removed;
   };
+  const CALENDAR_CELL_WIDTH=100/7 //カレンダーのセルの幅（%）
+  // const CALENDAR_CELL_HEIGHT=72 //カレンダーのセルの高さ（px）
 
   return (
+    
     <div>
       <h3>{title}</h3>
-      <table style={{ tableLayout: "fixed", width: "500px", borderCollapse: "collapse" }}>
+      <table style={{ tableLayout: "fixed", width: "90%", borderCollapse: "collapse" }}>
         <thead>
           <tr>
             {["日", "月", "火", "水", "木", "金", "土"].map((day) => (
@@ -794,11 +809,12 @@ const CalendarSection = ({
             ))}
           </tr>
         </thead>
-        <tbody>
+        {/* <tbody>
           {matrix.map((week, i) => (
             <tr key={i}>
               {week.map((date, j) => {
-                if (!date) return <td key={j} style={{ width: `${100/7}%`, height: "72px" }}></td>;
+                // if (!date) return 
+                // <td key={j} style={{ width: `${CALENDAR_CELL_WIDTH}%`,aspectRatio:"157/72" }}></td>;
   
                   const dateStr = `${year}-${String(month).padStart(
                     2,
@@ -823,22 +839,25 @@ const CalendarSection = ({
                     const dateObj = new Date(year, month - 1, date);
                     isHolidayCell = isHoliday(dateObj);
                   }
-                  return (
-                    <td
-                      key={j}
-                      className={
-                        (isSunday ? "sunday " : "") +
+
+                  const tdClassName=
+                    (isSunday ? "sunday " : "") +
                         (isSaturday ? "saturday " : "") +
                         (isHolidayCell ? "holiday " : "") +
                         (isWork ? "selected" : "")
-                      }
+
+                  return (
+                    <td
+                      key={j}
+                      className={tdClassName}
                       style={{
                         // 固定サイズ（幅はテーブル固定で均等割り、縦は固定px）
-                        width: `${100 / 7}%`,
-                        maxWidth: `${100 / 7}%`,
-                        height: "72px",
+                        width: `${CALENDAR_CELL_WIDTH}%`,
+                        // maxWidth: `${CALENDAR_CELL_WIDTH}%`,
+                        // aspectRatio: "157 / 72", // 縦横比を維持
+                        // height: `${CALENDAR_CELL_HEIGHT}px`,
                         boxSizing: "border-box",
-                        padding: "6px",
+                        padding: 0,
                         cursor: "pointer",
                         textAlign: "center",
                         verticalAlign: "top",
@@ -881,7 +900,69 @@ const CalendarSection = ({
                 })}
               </tr>
             ))}
-          </tbody>
+          </tbody> */}
+        <tbody>
+  {matrix.map((week, i) => (
+    <tr key={i}>
+      {week.map((date, j) => {
+        const dateStr = date
+          ? `${year}-${String(month).padStart(2, "0")}-${String(date).padStart(2, "0")}`
+          : "";
+
+        const isWork = date
+          ? workDates.some((d) => d.date === dateStr && isSelected(d))
+          : false;
+
+        const isSunday = j === 0;
+        const isSaturday = j === 6;
+
+        let isHolidayCell = false;
+        if (date) {
+          const d = new Date(year, month - 1, date);
+          isHolidayCell = isHoliday(d);
+        }
+
+        const memoText = date
+          ? (originalDataMap?.[dateStr] || [])
+              .find((m) => m.movement_type === movementType && m.memo)?.memo ?? ""
+          : "";
+
+        const tdClassName =
+          (isSunday ? "sunday " : "") +
+          (isSaturday ? "saturday " : "") +
+          (isHolidayCell ? "holiday " : "") +
+          (isWork ? "selected" : "");
+
+        return (
+          <td
+            key={j}
+            className={tdClassName}
+            style={{
+              width: `${100 / 7}%`, // 列幅等分
+              padding: 0,           // 余白は .calendar-cell に任せる
+              textAlign: "center",
+              verticalAlign: "top",
+              overflow: "hidden",
+              whiteSpace: "nowrap",
+            }}
+            onClick={() => date && handleClick(date)}
+          >
+            {/* ★ 比率固定はこのラッパーに任せる */}
+            <div className="calendar-cell">
+              <div className="calendar-date">{date || ""}</div>
+              {!!memoText && (
+                <div className="calendar-memo" title={memoText}>
+                  {memoText}
+                </div>
+              )}
+            </div>
+          </td>
+        );
+      })}
+    </tr>
+  ))}
+</tbody>
+
         </table>
     </div>
   );

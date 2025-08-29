@@ -47,12 +47,14 @@ td:hover {
 }
 
 .calendar-wrapper {
+  width:70%;            /* 既存の幅を維持 */
   display: flex;
   flex-direction: row;
   justify-content: center;
   gap: 30px;           /*100px → 30px に縮小:*/
   margin-top: 2px;     /* 10px → 2px に縮小 */
   text-align: center;
+  max-width: 1900px; /* 既存の最大幅を維持 */
 }
 
 .calendar-wrapper table {
@@ -104,3 +106,109 @@ td:hover {
   text-align: right !important;
   justify-content: flex-end;
 }
+
+@media screen and (max-width: 600px) {
+  .calendar-wrapper {
+    /* flex-direction: column; */
+    display:block;
+    gap: 20px; /* 30px → 20px に縮小 */
+  }
+
+  .fare-input {
+    justify-content: center;
+    margin: 5px 0 10px 0; /* 5px 30px 10px 0 → 5px 0 10px 0 */
+  }
+  
+}
+
+/* ==== カレンダーセル（比率維持） ==== */
+.calendar-cell {
+  aspect-ratio: 50 / 59;   
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px;
+  font-size:0.8rem;
+  cursor: pointer;
+  text-align: center;
+  overflow: hidden;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+/* 日付の表示 */
+.calendar-date {
+  font-size: 12px;
+  line-height: 16px;
+  min-height: 18px;      /* 1行確保 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* メモの表示 */
+.calendar-memo {
+  margin-top: 4px;
+  font-size: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #333;
+}
+
+/* 選択時のメモ色（既存ロジックの isWork に追随） */
+.selected .calendar-memo {
+  color: #fff;
+}
+
+/* スマホサイズ */
+@media (max-width: 600px) {
+  .calendar-cell {
+    aspect-ratio: 50 /50;
+    padding: 0.5px;
+  }
+  .calendar-date {
+    font-size: 12px;
+  }
+  .calendar-memo {
+    font-size: 6px;
+  }
+}
+
+/* テーブルセルの固定サイズを無効化して、比率は内側の .calendar-cell に任せる */
+.calendar-wrapper table {
+  table-layout: fixed;     /* 等分割の安定化 */
+  width: 90%;              /* 既存に合わせるなら 90%（必要なら100%でもOK） */
+  margin: 0 auto;
+  width: 42vw;        /* 画面幅に応じたサイズ調整 */
+  max-width: 900px;  /* 最大幅を制限 */
+}
+
+/* 既存の td/th 固定サイズを打ち消す */
+.calendar-wrapper td,
+.calendar-wrapper th {
+  width: auto !important;
+  height: auto !important;
+  padding: 0 !important;      /* 余白は .calendar-cell に持たせる */
+}
+
+/* 既存の td:hover を .calendar-cell:hover に置き換え（見た目維持） */
+.calendar-wrapper td:hover {
+  background: none !important;
+  color: inherit !important;
+}
+.calendar-cell:hover {
+  background-color: black;
+  color: white;
+  cursor: pointer;
+}
+
+/* 列幅は%等分：<td>自身には幅だけ持たせる（JSX側で width: 100/7% を指定） */
+.calendar-wrapper td {
+  text-align: center;
+  vertical-align: top;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
