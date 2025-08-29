@@ -420,11 +420,11 @@ useEffect(() => {
 
       <div>
         
-        <div className="fare-input" style={{ height: "10px", margin:"50px 0 15px 0" }}>
+        <div className="fare-input" style={{ height: "10px", margin:"50px 0 15px 0", textAlign:"right" }}>
           <label>
-            片道料金：
+            <span className="fare-label">片道料金：</span>
             <input
-              type="text"
+              type="number"
               value={fare}
               onChange={(e) => {
                 if (isNaN(Number(e.target.value))) {
@@ -434,9 +434,9 @@ useEffect(() => {
                 }
                 setFare(Number(e.target.value));
               }}
-              style={{ width: "80px", marginLeft: "8px" }}
+              style={{ width: "80px" }}
             />
-            円
+              <span>円</span>
           </label>
         </div>
         <div className="fare-input" style={{ height: "10px" }}>
